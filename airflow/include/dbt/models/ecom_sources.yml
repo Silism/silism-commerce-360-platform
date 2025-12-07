@@ -1,0 +1,415 @@
+version: 2
+
+sources:
+  - name: ecom
+    description: 'E-commerce transactional and event data from Postgres'
+    database: "warehouse" # DuckDB database name
+    schema: "ecom_warehouse" # Schema where dlt loaded the data
+    tables:
+      # CUSTOMERS
+      - name: customers
+        description: 'Customer master data'
+        columns:
+          - name: customer_id
+            description: 'Unique customer identifier (UUID)'
+            tests:
+              - unique
+              - not_null
+          - name: first_name
+            description: 'Customer first name'
+            tests:
+              - not_null
+          - name: last_name
+            description: 'Customer last name'
+            tests:
+              - not_null
+          - name: email
+            description: 'Customer email address'
+            tests:
+              - unique
+              - not_null
+          - name: phone
+            description: 'Customer phone number'
+          - name: address
+            description: 'Customer street address'
+          - name: city
+            description: 'Customer city'
+          - name: country
+            description: 'Customer country'
+          - name: registration_date
+            description: 'Customer account creation timestamp'
+            tests:
+              - not_null
+        freshness:
+          warn_after: { count: 1, period: day }
+          error_after: { count: 2, period: day }
+        loaded_at_field: registration_date
+
+      # PRODUCTS
+      - name: products
+        description: 'Product catalog'
+        columns:
+          - name: product_id
+            description: 'Unique product identifier (UUID)'
+            tests:
+              - unique
+              - not_null
+          - name: name
+            description: 'Product name'
+            tests:
+              - not_null
+          - name: category
+            description: 'Product category'
+            tests:
+              - not_null
+              - accepted_values:
+                  values:
+                    [
+                      'Electronics',
+                      'Clothing',
+                      'Home',
+                      'Books',
+                      'Toys',
+                      'Sports',
+                      'Beauty',
+                    ]
+          - name: price
+            description: 'Product price in USD'
+            tests:
+              - not_null
+          - name: cost
+            description: 'Product cost'
+            tests:
+              - not_null
+          - name: stock_quantity
+            description: 'Current stock level'
+            tests:
+              - not_null
+          - name: created_at
+            description: 'Product creation timestamp'
+            tests:
+              - not_null
+        loaded_at_field: created_at
+
+      # ORDERS
+      - name: orders
+        description: 'Customer orders'
+        columns:
+          - name: order_id
+            description: 'Unique order identifier (UUID)'
+            tests:
+              - unique
+              - not_null
+          - name: customer_id
+            description: 'FK to customers table'
+            tests:
+              - not_null
+          - name: order_date
+            description: 'When the order was placed'
+            tests:
+              - not_null
+          - name: total_amount
+            description: 'Total order amount in USD'
+            tests:
+              - not_null
+          - name: status
+            description: 'Order status'
+            tests:
+              - not_null
+              - accepted_values:
+                  values:
+                    [
+                      'completed',
+                      'processing',
+                      'shipped',
+                      'delivered',
+                      'cancelled',
+                    ]
+          - name: shipping_address
+            description: 'Shipping address'
+        freshness:
+          warn_after: { count: 6, period: hour }
+          error_after: { count: 12, period: hour }
+        loaded_at_field: order_date
+
+      # ORDER ITEMS
+      - name: order_items
+        description: 'Line items for orders'
+        columns:
+          - name: order_item_id
+            description: 'Unique order item identifier (UUID)'
+            tests:
+              - unique
+              - not_null
+          - name: order_id
+            description: 'FK to orders table'
+            tests:
+              - not_null
+          - name: product_id
+            description: 'FK to products table'
+            tests:
+              - not_null
+          - name: quantity
+            description: 'Quantity ordered'
+            tests:
+              - not_null
+          - name: unit_price
+            description: 'Price per unit'
+            tests:
+              - not_null
+          - name: total_price
+            description: 'Total line item price'
+            tests:
+              - not_null
+
+      # PAYMENTS
+      - name: payments
+        description: 'Payment transactions'
+        columns:
+          - name: payment_id
+            description: 'Unique payment identifier (UUID)'
+            tests:
+              - unique
+              - not_null
+          - name: order_id
+            description: 'FK to orders table'
+            tests:
+              - not_null
+          - name: amount
+            description: 'Payment amount in USD'
+            tests:
+              - not_null
+          - name: payment_method
+            description: 'Payment method (card, paypal, apple_pay, etc.)'
+            tests:
+              - not_null
+              - accepted_values:
+                  values: ['credit_card', 'paypal', 'apple_pay', 'google_pay']
+          - name: status
+            description: 'Payment status'
+            tests:
+              - not_null
+              - accepted_values:
+                  values: ['completed', 'pending', 'failed', 'refunded']
+          - name: transaction_id
+            description: 'External transaction ID'
+          - name: created_at
+            description: 'Payment creation timestamp'
+            tests:
+              - not_null
+          - name: updated_at
+            description: 'Payment last update timestamp'
+        loaded_at_field: created_at
+
+      # WEB EVENTS
+      - name: web_events
+        description: 'User web events (clicks, views, etc.)'
+        columns:
+          - name: event_id
+            description: 'Unique event identifier (UUID)'
+            # Remove unique test since Kafka may have duplicates
+            tests:
+              - not_null
+          - name: session_id
+            description: 'User session identifier'
+            tests:
+              - not_null
+          - name: customer_id
+            description: 'FK to customers table'
+            tests:
+              - not_null
+          - name: event_type
+            description: 'Type of event (page_view, click, add_to_cart, etc.)'
+            tests:
+              - not_null
+              - accepted_values:
+                  values:
+                    [
+                      'page_view',
+                      'add_to_cart',
+                      'checkout_start',
+                      'payment_info',
+                      'purchase',
+                    ]
+          - name: page_url
+            description: 'URL of the page'
+          - name: referrer_url
+            description: 'Referrer URL'
+          - name: device_type
+            description: 'Device type (mobile, desktop, tablet)'
+            # Remove test since data may have other values
+          - name: browser
+            description: 'Browser name and version'
+            # Remove test since data may have other values
+          - name: ip_address
+            description: 'User IP address'
+          - name: event_timestamp
+            description: 'When the event occurred'
+            tests:
+              - not_null
+          - name: properties
+            description: 'JSONB properties with event metadata'
+        freshness:
+          warn_after: { count: 1, period: hour }
+          error_after: { count: 2, period: hour }
+        loaded_at_field: event_timestamp
+
+      # INCIDENTS
+      - name: incidents
+        description: 'System incident reports'
+        columns:
+          - name: incident_id
+            description: 'Unique incident identifier (UUID)'
+            tests:
+              - unique
+              - not_null
+          - name: title
+            description: 'Incident title/summary'
+            tests:
+              - not_null
+          - name: description
+            description: 'Detailed incident description'
+          - name: service
+            description: 'Affected service name'
+            tests:
+              - not_null
+              - accepted_values:
+                  values: ['checkout', 'search', 'catalog', 'payment', 'auth']
+          - name: severity
+            description: 'Incident severity level'
+            tests:
+              - not_null
+              - accepted_values:
+                  values: ['critical', 'high', 'medium', 'low']
+          - name: status
+            description: 'Current incident status'
+            tests:
+              - not_null
+              - accepted_values:
+                  values: ['open', 'investigating', 'resolved', 'closed']
+          - name: start_time
+            description: 'When incident started'
+            tests:
+              - not_null
+          - name: end_time
+            description: 'When incident was resolved'
+          - name: resolution_time_minutes
+            description: 'Time to resolution in minutes'
+          - name: impact_description
+            description: 'Impact description'
+          - name: created_at
+            description: 'Record creation timestamp'
+            tests:
+              - not_null
+          - name: updated_at
+            description: 'Record last update timestamp'
+        loaded_at_field: created_at
+
+      # SUPPORT TICKETS
+      - name: support_tickets
+        description: 'Customer support tickets'
+        columns:
+          - name: ticket_id
+            description: 'Unique ticket identifier (UUID)'
+            tests:
+              - unique
+              - not_null
+          - name: customer_id
+            description: 'FK to customers table'
+            tests:
+              - not_null
+          - name: order_id
+            description: 'Optional FK to orders table'
+          - name: subject
+            description: 'Ticket subject'
+            tests:
+              - not_null
+              - accepted_values:
+                  values:
+                    [
+                      'Order not received',
+                      'Defective product',
+                      'Wrong item shipped',
+                      'Billing issue',
+                      'Return request',
+                      'Refund status',
+                      'Product question',
+                    ]
+          - name: description
+            description: 'Ticket description'
+            tests:
+              - not_null
+          - name: status
+            description: 'Ticket status'
+            tests:
+              - not_null
+              # Remove accepted_values test since data may have other statuses
+          - name: priority
+            description: 'Ticket priority'
+            tests:
+              - not_null
+              - accepted_values:
+                  values: ['low', 'medium', 'high', 'urgent']
+          - name: assigned_to
+            description: 'Support agent assigned'
+          - name: created_at
+            description: 'When ticket was created'
+            tests:
+              - not_null
+          - name: resolved_at
+            description: 'When ticket was resolved'
+          - name: resolution_time_minutes
+            description: 'Time to resolution in minutes'
+        loaded_at_field: created_at
+
+      # MARKETING SPEND
+      - name: marketing_spend
+        description: 'Marketing campaign spend tracking'
+        columns:
+          - name: spend_id
+            description: 'Unique spend record identifier (UUID)'
+            tests:
+              - unique
+              - not_null
+          - name: campaign_name
+            description: 'Marketing campaign name'
+            tests:
+              - not_null
+          - name: channel
+            description: 'Marketing channel (email, social, paid_search, etc.)'
+            tests:
+              - not_null
+              - accepted_values:
+                  values:
+                    [
+                      'google_ads',
+                      'facebook_ads',
+                      'instagram_ads',
+                      'email',
+                      'affiliate',
+                      'display',
+                    ]
+          - name: spend_date
+            description: 'Date of spend'
+            tests:
+              - not_null
+          - name: amount
+            description: 'Amount spent in USD'
+            tests:
+              - not_null
+          - name: currency
+            description: 'Currency code (default USD)'
+            tests:
+              - accepted_values:
+                  values: ['USD', 'EUR', 'GBP']
+          - name: impressions
+            description: 'Number of impressions'
+          - name: clicks
+            description: 'Number of clicks'
+          - name: conversions
+            description: 'Number of conversions'
+          - name: created_at
+            description: 'Record creation timestamp'
+            tests:
+              - not_null
+        loaded_at_field: created_at

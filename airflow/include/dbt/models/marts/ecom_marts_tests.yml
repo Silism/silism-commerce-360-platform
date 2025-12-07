@@ -1,0 +1,52 @@
+version: 2
+
+models:
+  - name: fct_orders
+    description: 'Order fact table with line items and payment status'
+    columns:
+      - name: fact_order_key
+        description: 'Surrogate key for this fact record'
+        tests:
+          - unique
+          - not_null
+      - name: order_sk
+        tests:
+          - not_null
+      - name: customer_fk
+        tests:
+          - not_null
+      - name: order_total_amount
+        tests:
+          - not_null
+      - name: total_line_items
+        tests:
+          - not_null
+      - name: total_quantity
+        tests:
+          - not_null
+
+  - name: fct_monthly_revenue
+    description: 'Monthly revenue aggregation by customer'
+    columns:
+      - name: fact_monthly_revenue_key
+        description: 'Surrogate key for this fact record'
+        tests:
+          - unique
+          - not_null
+      - name: order_year
+        tests:
+          - not_null
+      - name: order_month
+        tests:
+          - not_null
+          - accepted_values:
+              values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+      - name: customer_fk
+        tests:
+          - not_null
+      - name: total_orders
+        tests:
+          - not_null
+      - name: total_revenue
+        tests:
+          - not_null

@@ -1,0 +1,380 @@
+{
+  "id": null,
+  "title": "Airflow Monitoring Dashboard",
+  "tags": [
+    "airflow",
+    "data-engineering",
+    "orchestration"
+  ],
+  "style": "dark",
+  "timezone": "browser",
+  "editable": true,
+  "hideControls": false,
+  "graphTooltip": 1,
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "title": "Airflow Task Execution Counts",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "airflow_ti_successes_total",
+          "legendFormat": "Total Successes",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "h": 6,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "short"
+        }
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 2,
+      "title": "Task Execution Count Over Time",
+      "type": "graph",
+      "targets": [
+        {
+          "expr": "rate(airflow_ti_successes_total[5m])",
+          "legendFormat": "Success Rate",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(airflow_ti_failures_total[5m])",
+          "legendFormat": "Failure Rate",
+          "refId": "B"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 6
+      },
+      "yAxes": [
+        {
+          "label": "Execution Count",
+          "min": 0
+        },
+        {
+          "show": false
+        }
+      ],
+      "xAxes": [
+        {
+          "show": true,
+          "mode": "time"
+        }
+      ],
+      "legend": {
+        "show": true,
+        "values": true,
+        "current": true
+      }
+    },
+    {
+      "id": 3,
+      "title": "Task Duration Over Time",
+      "type": "graph",
+      "targets": [
+        {
+          "expr": "rate(airflow_ti_successes_total[5m])",
+          "legendFormat": "Success Rate",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(airflow_ti_failures_total[5m])",
+          "legendFormat": "Failure Rate",
+          "refId": "B"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 6
+      },
+      "yAxes": [
+        {
+          "label": "Total Duration (seconds)",
+          "min": 0
+        },
+        {
+          "show": false
+        }
+      ],
+      "xAxes": [
+        {
+          "show": true,
+          "mode": "time"
+        }
+      ],
+      "legend": {
+        "show": true,
+        "values": true,
+        "current": true
+      }
+    },
+    {
+      "id": 4,
+      "title": "StatsD Exporter Status",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "up{job=\"statsd-exporter\"}",
+          "legendFormat": "StatsD Exporter",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 14
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "steps": [
+              {
+                "color": "red",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "options": {
+                "0": {
+                  "text": "DOWN"
+                },
+                "1": {
+                  "text": "UP"
+                }
+              },
+              "type": "value"
+            }
+          ],
+          "unit": "short"
+        }
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "title": "All Available Airflow Metrics",
+      "type": "table",
+      "targets": [
+        {
+          "expr": "{__name__=~\"airflow.*\"}",
+          "legendFormat": "{{__name__}}",
+          "refId": "A",
+          "format": "table"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 18,
+        "x": 6,
+        "y": 14
+      },
+      "options": {
+        "showHeader": true
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "displayMode": "auto"
+          }
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Task Success vs Failure Rate",
+      "type": "graph",
+      "targets": [
+        {
+          "expr": "rate(airflow_ti_successes_total[5m])",
+          "legendFormat": "Success Rate",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(airflow_ti_failures_total[5m])",
+          "legendFormat": "Failure Rate",
+          "refId": "B"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 22
+      },
+      "yAxes": [
+        {
+          "label": "Rate (per second)",
+          "min": 0
+        },
+        {
+          "show": false
+        }
+      ],
+      "xAxes": [
+        {
+          "show": true,
+          "mode": "time"
+        }
+      ],
+      "legend": {
+        "show": true,
+        "values": true,
+        "current": true
+      }
+    },
+    {
+      "id": 7,
+      "title": "Scheduler Health",
+      "type": "stat",
+      "targets": [
+        {
+          "expr": "airflow_scheduler_heartbeat",
+          "legendFormat": "Heartbeat",
+          "refId": "A"
+        },
+        {
+          "expr": "airflow_dagbag_size",
+          "legendFormat": "DAG Count",
+          "refId": "B"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 22
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "unit": "short"
+        }
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 8,
+      "title": "Executor Status",
+      "type": "graph",
+      "targets": [
+        {
+          "expr": "airflow_executor_open_slots",
+          "legendFormat": "Open Slots",
+          "refId": "A"
+        },
+        {
+          "expr": "airflow_executor_queued_tasks",
+          "legendFormat": "Queued Tasks",
+          "refId": "B"
+        },
+        {
+          "expr": "airflow_executor_running_tasks",
+          "legendFormat": "Running Tasks",
+          "refId": "C"
+        }
+      ],
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 30
+      },
+      "yAxes": [
+        {
+          "label": "Count",
+          "min": 0
+        },
+        {
+          "show": false
+        }
+      ],
+      "xAxes": [
+        {
+          "show": true,
+          "mode": "time"
+        }
+      ],
+      "legend": {
+        "show": true,
+        "values": true,
+        "current": true,
+        "avg": true,
+        "max": true
+      }
+    }
+  ]
+}

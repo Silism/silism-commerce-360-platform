@@ -1,0 +1,8 @@
+data_pipeline:
+  target: duckdb
+  outputs:
+    duckdb:
+      type: duckdb
+      path: /data/warehouse.duckdb
+      schema: main
+      threads: 4

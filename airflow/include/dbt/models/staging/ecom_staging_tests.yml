@@ -1,0 +1,230 @@
+version: 2
+
+models:
+  - name: stg_customers
+    description: 'Standardized customer dimension with cleansed fields'
+    columns:
+      - name: customer_sk
+        description: 'Customer surrogate key (UUID)'
+        tests:
+          - unique
+          - not_null
+      - name: first_name
+        tests:
+          - not_null
+      - name: last_name
+        tests:
+          - not_null
+      - name: email
+        tests:
+          - unique
+          - not_null
+      - name: registration_date
+        tests:
+          - not_null
+      - name: _dbt_processed_at
+        tests:
+          - not_null
+
+  - name: stg_products
+    description: 'Standardized product dimension with calculated margins'
+    columns:
+      - name: product_sk
+        description: 'Product surrogate key (UUID)'
+        tests:
+          - unique
+          - not_null
+      - name: product_name
+        tests:
+          - not_null
+      - name: product_category
+        tests:
+          - not_null
+      - name: product_price
+        tests:
+          - not_null
+      - name: product_margin
+        description: 'Calculated margin (price - cost)'
+      - name: _dbt_processed_at
+        tests:
+          - not_null
+
+  - name: stg_orders
+    description: 'Standardized order facts with temporal dimensions'
+    columns:
+      - name: order_sk
+        description: 'Order surrogate key (UUID)'
+        tests:
+          - unique
+          - not_null
+      - name: customer_fk
+        description: 'FK to customer'
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_customers')
+              field: customer_sk
+      - name: order_date
+        tests:
+          - not_null
+      - name: order_total_amount
+        tests:
+          - not_null
+      - name: order_status
+        tests:
+          - not_null
+          - accepted_values:
+              values:
+                ['completed', 'processing', 'shipped', 'delivered', 'cancelled']
+
+  - name: stg_order_items
+    description: 'Standardized order line items with validation fields'
+    columns:
+      - name: order_item_sk
+        description: 'Order item surrogate key (UUID)'
+        tests:
+          - unique
+          - not_null
+      - name: order_fk
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_orders')
+              field: order_sk
+      - name: product_fk
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_products')
+              field: product_sk
+      - name: item_quantity
+        tests:
+          - not_null
+
+  - name: stg_payments
+    description: 'Standardized payment transactions'
+    columns:
+      - name: payment_sk
+        description: 'Payment surrogate key (UUID)'
+        tests:
+          - unique
+          - not_null
+      - name: order_fk
+        tests:
+          - not_null
+      - name: payment_amount
+        tests:
+          - not_null
+      - name: payment_method
+        tests:
+          - accepted_values:
+              values: ['credit_card', 'paypal', 'apple_pay', 'google_pay']
+      - name: payment_status
+        tests:
+          - accepted_values:
+              values: ['completed', 'pending', 'failed', 'refunded']
+
+  - name: stg_web_events
+    description: 'Standardized user web events with temporal dimensions'
+    columns:
+      - name: event_sk
+        description: 'Event surrogate key (UUID)'
+        tests:
+          - unique
+          - not_null
+      - name: customer_fk
+        tests:
+          - not_null
+      - name: event_type
+        tests:
+          - not_null
+          - accepted_values:
+              values:
+                [
+                  'page_view',
+                  'add_to_cart',
+                  'checkout_start',
+                  'payment_info',
+                  'purchase',
+                ]
+      - name: event_timestamp
+        tests:
+          - not_null
+      - name: device_type
+        tests:
+          - accepted_values:
+              values: ['desktop', 'mobile', 'tablet']
+
+  - name: stg_incidents
+    description: 'Standardized system incidents with calculated duration'
+    columns:
+      - name: incident_sk
+        description: 'Incident surrogate key (UUID)'
+        tests:
+          - unique
+          - not_null
+      - name: affected_service
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['checkout', 'search', 'catalog', 'payment', 'auth']
+      - name: incident_severity
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['critical', 'high', 'medium', 'low']
+      - name: incident_status
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['open', 'investigating', 'resolved', 'closed']
+
+  - name: stg_support_tickets
+    description: 'Standardized customer support tickets with calculated resolution time'
+    columns:
+      - name: ticket_sk
+        description: 'Ticket surrogate key (UUID)'
+        tests:
+          - unique
+          - not_null
+      - name: customer_fk
+        tests:
+          - not_null
+      - name: ticket_status
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['open', 'investigating', 'resolved', 'closed']
+      - name: ticket_priority
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['low', 'medium', 'high', 'urgent']
+
+  - name: stg_marketing_spend
+    description: 'Standardized marketing spend with calculated KPIs (CTR, CPA)'
+    columns:
+      - name: spend_sk
+        description: 'Spend record surrogate key (UUID)'
+        tests:
+          - unique
+          - not_null
+      - name: campaign_name
+        tests:
+          - not_null
+      - name: marketing_channel
+        tests:
+          - not_null
+          - accepted_values:
+              values:
+                [
+                  'google_ads',
+                  'facebook_ads',
+                  'instagram_ads',
+                  'email',
+                  'affiliate',
+                  'display',
+                ]
+      - name: spend_amount
+        tests:
+          - not_null

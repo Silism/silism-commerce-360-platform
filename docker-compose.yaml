@@ -1,0 +1,446 @@
+services:
+  # Data Generator - Generates synthetic e-commerce data
+  data-generator:
+    build:
+      context: ./data-generator
+      dockerfile: Dockerfile
+    container_name: silism-data-generator
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    environment:
+      - POSTGRES_DB=ecom
+      - POSTGRES_USER=${POSTGRES_USER:-silism}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-silism123}
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - NUM_CUSTOMERS=200
+      - NUM_PRODUCTS=100
+      - NUM_ORDERS=2000
+      - NUM_WEB_EVENTS=10000
+      - NUM_INCIDENTS=30
+      - NUM_SUPPORT_TICKETS=300
+      - NUM_MARKETING_CAMPAIGNS=100
+      - WAIT_FOR_DB=true
+    networks:
+      - silism_network
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:13
+    container_name: silism-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-silism}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-silism123}
+      POSTGRES_DB: ${POSTGRES_DB:-ecom}
+      POSTGRES_MULTIPLE_DATABASES: 'ecom,airflow'
+      POSTGRES_SHARED_PRELOAD_LIBRARIES: 'pg_stat_statements'
+      POSTGRES_MAX_CONNECTIONS: 200
+    ports:
+      - '5433:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/postgres-init.sh:/docker-entrypoint-initdb.d/postgres-init.sh
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-silism} -d ${POSTGRES_DB:-ecom}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: '1.0'
+        reservations:
+          memory: 512M
+          cpus: '0.5'
+    networks:
+      - silism_network
+    restart: unless-stopped
+
+  # Kafka Broker
+  kafka:
+    image: confluentinc/cp-kafka:8.0.0
+    hostname: kafka
+    container_name: silism-kafka
+    ports:
+      - '9092:9092'
+      - '9101:9101'
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: 'CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT'
+      KAFKA_ADVERTISED_LISTENERS: 'PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092'
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_JMX_PORT: 9101
+      KAFKA_JMX_HOSTNAME: localhost
+      KAFKA_PROCESS_ROLES: 'broker,controller'
+      KAFKA_CONTROLLER_QUORUM_VOTERS: '1@kafka:29093'
+      KAFKA_LISTENERS: 'PLAINTEXT://kafka:29092,CONTROLLER://kafka:29093,PLAINTEXT_HOST://0.0.0.0:9092'
+      KAFKA_INTER_BROKER_LISTENER_NAME: 'PLAINTEXT'
+      KAFKA_CONTROLLER_LISTENER_NAMES: 'CONTROLLER'
+      KAFKA_LOG_DIRS: '/tmp/kraft-combined-logs'
+      CLUSTER_ID: 'MkU3OEVBNTcwNTJENDM2Qk'
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+    healthcheck:
+      test: ['CMD-SHELL', 'nc -z localhost 9092']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - silism_network
+
+  # Kafka UI
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: silism-kafka-ui
+    ports:
+      - '8081:8080'
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+    depends_on:
+      - kafka
+    networks:
+      - silism_network
+
+  # DuckDB Service
+  duckdb:
+    image: python:3.9-slim
+    container_name: silism-duckdb
+    volumes:
+      - ./duckdb_data:/data  # Use bind mount to access locally
+    command: >
+      sh -c "pip install -q duckdb pandas &&
+             mkdir -p /data &&
+             chmod -R 777 /data &&
+             python -c 'import duckdb; conn = duckdb.connect(\"/data/warehouse.duckdb\"); conn.execute(\"CREATE SCHEMA IF NOT EXISTS ecom\"); conn.close()' &&
+             echo 'DuckDB service initialized' &&
+             tail -f /dev/null"
+    environment:
+      - DUCKDB_PATH=/data/warehouse.duckdb
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import duckdb; conn = duckdb.connect('/data/warehouse.duckdb'); conn.execute('SELECT 1'); conn.close(); print('DuckDB is ready')"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    networks:
+      - silism_network
+    restart: unless-stopped
+
+  # Ollama - Local LLM Server
+  ollama:
+    image: ollama/ollama:latest
+    container_name: silism-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    networks:
+      - silism_network
+    restart: unless-stopped
+    environment:
+      - OLLAMA_KEEP_ALIVE=24h
+      - OLLAMA_HOST=0.0.0.0
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    # Uncomment for GPU support
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  # Ollama Model Initializer - Pulls the mistral model on startup
+  ollama-init:
+    image: ollama/ollama:latest
+    container_name: silism-ollama-init
+    depends_on:
+      ollama:
+        condition: service_healthy
+    networks:
+      - silism_network
+    volumes:
+      - ollama_models:/root/.ollama
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+    entrypoint: /bin/bash
+    command: >
+      -c "
+      echo '🤖 Ollama server is ready!' &&
+      echo '📥 Checking if mistral model is already installed...' &&
+      if OLLAMA_HOST=http://ollama:11434 ollama list | grep -q mistral; then
+        echo '✅ Mistral model already installed'
+      else
+        echo '📥 Pulling mistral model (this may take a few minutes)...' &&
+        OLLAMA_HOST=http://ollama:11434 ollama pull mistral &&
+        echo '✅ Mistral model installed successfully!'
+      fi &&
+      echo '🎉 Ollama initialization complete!' &&
+      sleep infinity
+      "
+    restart: "no"
+    healthcheck:
+      test: ["CMD-SHELL", "OLLAMA_HOST=http://ollama:11434 ollama list | grep -q mistral || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 300s
+
+  # MCP Server - Model Context Protocol Server for AI and Analytics
+  mcp-server:
+    build:
+      context: ./mcp
+      dockerfile: Dockerfile
+    container_name: silism-mcp-server
+    ports:
+      - "5000:5000"
+    environment:
+      - DUCKDB_PATH=/app/data/warehouse.duckdb
+      - OLLAMA_URL=http://ollama:11434
+      - OLLAMA_MODEL=mistral
+      - LOG_LEVEL=INFO
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=ecom
+      - DB_USER=${POSTGRES_USER:-silism}
+      - DB_PASSWORD=${POSTGRES_PASSWORD:-silism123}
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+    volumes:
+      - ./duckdb_data:/app/data
+    networks:
+      - silism_network
+    depends_on:
+      ollama-init:
+        condition: service_healthy
+      duckdb:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Streamlit Dashboard - Modern Analytics Interface
+  streamlit:
+    build:
+      context: ./streamlit
+      dockerfile: Dockerfile
+    container_name: silism-streamlit
+    ports:
+      - "8501:8501"
+      - "9501:9501"  # Metrics endpoint
+    environment:
+      - MCP_SERVER_URL=http://mcp-server:5000
+      - STREAMLIT_SERVER_PORT=8501
+      - STREAMLIT_SERVER_ADDRESS=0.0.0.0
+      - STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
+    networks:
+      - silism_network
+    depends_on:
+      - mcp-server
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8501/_stcore/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Airflow Initialization
+  airflow-init:
+    build:
+      context: ./airflow
+      dockerfile: Dockerfile
+    container_name: silism-airflow-init
+    command: >
+      bash -c "
+        echo 'Waiting for postgres...' &&
+        sleep 15 &&
+        echo 'Running database migration...' &&
+        airflow db migrate &&
+        sleep 5 &&
+        echo 'Checking database schema...' &&
+        airflow db check &&
+        echo 'Creating default connections...' &&
+        airflow connections create-default-connections 2>/dev/null || echo 'Default connections already exist' &&
+        echo 'Initializing Flask-AppBuilder and creating admin user...' &&
+        python /usr/local/airflow/scripts/init_airflow.py &&
+        echo 'Airflow initialization completed successfully' &&
+        touch /tmp/airflow_init_done &&
+        sleep infinity
+      "
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://${POSTGRES_USER:-silism}:${POSTGRES_PASSWORD:-silism123}@postgres:5432/airflow
+      - AIRFLOW__CORE__LOAD_EXAMPLES=false
+      - AIRFLOW__CORE__FERNET_KEY=${AIRFLOW__CORE__FERNET_KEY}
+      - AIRFLOW__WEBSERVER__SECRET_KEY=${AIRFLOW__WEBSERVER__SECRET_KEY}
+      - AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=true
+      - AIRFLOW__SCHEDULER__CATCHUP_BY_DEFAULT=false
+      - AIRFLOW__CORE__PARALLELISM=32
+      # Suppress configuration warnings
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_ENGINE_ARGS={}
+      - AIRFLOW__SMTP__SMTP_PASSWORD=""
+      - AIRFLOW__CORE__DATASET_MANAGER_KWARGS={}
+      - AIRFLOW__OPENLINEAGE__NAMESPACE=""
+      - AIRFLOW__OPENLINEAGE__DISABLED=true
+      # Admin user credentials
+      - AIRFLOW_ADMIN_USERNAME=admin
+      - AIRFLOW_ADMIN_PASSWORD=${AIRFLOW_ADMIN_PASSWORD:-admin}
+      - AIRFLOW_ADMIN_EMAIL=admin@example.com
+      - AIRFLOW_ADMIN_FIRSTNAME=Admin
+      - AIRFLOW_ADMIN_LASTNAME=User
+    volumes:
+      - ./duckdb_data:/data
+      - ./airflow/scripts:/usr/local/airflow/scripts
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - silism_network
+    restart: "no"
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/airflow_init_done || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 10s
+
+  # Airflow Webserver
+  airflow-webserver:
+    build:
+      context: ./airflow
+      dockerfile: Dockerfile
+    container_name: silism-airflow-webserver
+    command: airflow webserver
+    ports:
+      - "8080:8080"
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://${POSTGRES_USER:-silism}:${POSTGRES_PASSWORD:-silism123}@postgres:5432/airflow
+      - AIRFLOW__CORE__LOAD_EXAMPLES=false
+      - AIRFLOW__CORE__FERNET_KEY=${AIRFLOW__CORE__FERNET_KEY}
+      - AIRFLOW__WEBSERVER__SECRET_KEY=${AIRFLOW__WEBSERVER__SECRET_KEY}
+      - AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=true
+      - AIRFLOW__WEBSERVER__EXPOSE_CONFIG=true
+      - AIRFLOW__SCHEDULER__CATCHUP_BY_DEFAULT=false
+      - AIRFLOW__CORE__PARALLELISM=32
+      - AIRFLOW__CORE__MAX_ACTIVE_RUNS_PER_DAG=16
+      - AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT=30
+      - AIRFLOW__CORE__ENABLE_XCOM_PICKLING=true
+      - AIRFLOW__METRICS__STATSD_ON=true
+      - AIRFLOW__METRICS__STATSD_HOST=silism-statsd-exporter
+      - AIRFLOW__METRICS__STATSD_PORT=9125
+      - AIRFLOW__METRICS__STATSD_PREFIX=airflow
+      - AIRFLOW__METRICS__STATSD_DATADOG_ENABLED=false
+      - AIRFLOW__METRICS__STATSD_DATADOG_TAGS=false
+      - AIRFLOW__METRICS__METRICS_USE_PATTERN_MATCH=false
+      - AIRFLOW__METRICS__METRICS_ALLOW_LIST=
+      - AIRFLOW__METRICS__METRICS_BLOCK_LIST=
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_ENGINE_ARGS={}
+      - AIRFLOW__SMTP__SMTP_PASSWORD=""
+      - AIRFLOW__CORE__DATASET_MANAGER_KWARGS={}
+      - AIRFLOW__OPENLINEAGE__NAMESPACE=""
+      - AIRFLOW__OPENLINEAGE__DISABLED=true
+    volumes:
+      - ./airflow/dags:/usr/local/airflow/dags
+      - ./airflow/include:/usr/local/airflow/include
+      - ./airflow/plugins:/usr/local/airflow/plugins
+      - ./duckdb_data:/data
+    depends_on:
+      airflow-init:
+        condition: service_healthy
+    networks:
+      - silism_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # Airflow Scheduler
+  airflow-scheduler:
+    build:
+      context: ./airflow
+      dockerfile: Dockerfile
+    container_name: silism-airflow-scheduler
+    command: airflow scheduler
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://${POSTGRES_USER:-silism}:${POSTGRES_PASSWORD:-silism123}@postgres:5432/airflow
+      - AIRFLOW__CORE__LOAD_EXAMPLES=false
+      - AIRFLOW__CORE__FERNET_KEY=${AIRFLOW__CORE__FERNET_KEY}
+      - AIRFLOW__WEBSERVER__SECRET_KEY=${AIRFLOW__WEBSERVER__SECRET_KEY}
+      - AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION=true
+      - AIRFLOW__SCHEDULER__CATCHUP_BY_DEFAULT=false
+      - AIRFLOW__CORE__PARALLELISM=32
+      - AIRFLOW__CORE__MAX_ACTIVE_RUNS_PER_DAG=16
+      - AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT=30
+      - AIRFLOW__CORE__ENABLE_XCOM_PICKLING=true
+      - AIRFLOW__METRICS__STATSD_ON=true
+      - AIRFLOW__METRICS__STATSD_HOST=silism-statsd-exporter
+      - AIRFLOW__METRICS__STATSD_PORT=9125
+      - AIRFLOW__METRICS__STATSD_PREFIX=airflow
+      - AIRFLOW__METRICS__STATSD_DATADOG_ENABLED=false
+      - AIRFLOW__METRICS__STATSD_DATADOG_TAGS=false
+      - AIRFLOW__METRICS__METRICS_USE_PATTERN_MATCH=false
+      - AIRFLOW__METRICS__METRICS_ALLOW_LIST=
+      - AIRFLOW__METRICS__METRICS_BLOCK_LIST=
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_ENGINE_ARGS={}
+      - AIRFLOW__SMTP__SMTP_PASSWORD=""
+      - AIRFLOW__CORE__DATASET_MANAGER_KWARGS={}
+      - AIRFLOW__OPENLINEAGE__NAMESPACE=""
+      - AIRFLOW__OPENLINEAGE__DISABLED=true
+    volumes:
+      - ./airflow/dags:/usr/local/airflow/dags
+      - ./airflow/include:/usr/local/airflow/include
+      - ./airflow/plugins:/usr/local/airflow/plugins
+      - ./duckdb_data:/data
+    depends_on:
+      airflow-init:
+        condition: service_healthy
+    networks:
+      - silism_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "airflow jobs check --job-type SchedulerJob --hostname \"$${HOSTNAME}\""]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+volumes:
+  ollama_models:
+    driver: local
+    name: silism_ollama_models
+  postgres_data:
+    driver: local
+    name: silism_postgres_data
+  kafka_data:
+    driver: local
+    name: silism_kafka_data
+  
+networks:
+  silism_network:
+    driver: bridge
+    name: silism_network

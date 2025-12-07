@@ -1,0 +1,11 @@
+
+    
+    
+
+
+
+select severity
+from "warehouse"."ecom_warehouse"."incidents"
+where severity is null
+
+

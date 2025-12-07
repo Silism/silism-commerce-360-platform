@@ -1,0 +1,31 @@
+data_pipeline:
+  target: dev
+  outputs:
+    # Snowflake Configuration
+    snowflake:
+      type: snowflake
+      account: "$SNOWFLAKE_ACCOUNT"
+      user: "$SNOWFLAKE_USER"
+      password: "$SNOWFLAKE_PASSWORD"
+      warehouse: "$DST_SNOWFLAKE_WAREHOUSE"
+      database: "$DST_SNOWFLAKE_DATABASE"
+      schema: "$DST_SNOWFLAKE_SCHEMA"
+      role: "$DST_SNOWFLAKE_ROLE"
+      threads: 10
+
+    # Databricks Configuration (disabled)
+    # To re-enable Databricks, uncomment and set environment variables in your .env
+    # databricks:
+    #   type: databricks
+    #   host: "$DATABRICKS_HOST"
+    #   token: "$DATABRICKS_TOKEN"
+    #   catalog: "$DATABRICKS_CATALOG"
+    #   schema: "$DATABRICKS_TARGET_SCHEMA"
+    #   threads: 8
+
+    # DuckDB Configuration (Local Development)
+    duckdb:
+      type: duckdb
+      path: "$DUCKDB_PATH"
+      schema: "$DUCKDB_SCHEMA"
+      threads: 4

@@ -1,0 +1,8 @@
+astronomer-cosmos
+apache-airflow-providers-snowflake
+duckdb
+python-dotenv
+dbt-duckdb
+dlt[duckdb]
+dlt[postgres]
+kafka-python

@@ -1,0 +1,5 @@
+psycopg2-binary==2.9.9
+kafka-python==2.0.2
+Faker==24.8.0
+python-dotenv==1.0.0
+pandas==2.1.1
